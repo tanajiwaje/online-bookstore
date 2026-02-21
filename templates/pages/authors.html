@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+
+{% block content %}
+
+<div class="card shadow-sm">
+    <!-- Card Header -->
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">
+            <i class="bi bi-people"></i> Authors
+        </h5>
+
+        <div>
+            <button class="btn btn-success btn-sm me-2" id="AddNewRecord">
+                <i class="bi bi-plus-circle"></i> Add Author
+            </button>
+
+            <button class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-upload"></i> Export
+            </button>
+        </div>
+    </div>
+
+    <!-- Card Body -->
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-striped table-hover table-bordered mb-0">
+                <thead class="table-dark">
+                    <tr>
+                        <th style="width: 80px;">ID</th>
+                        <th>Author Name</th>
+                        <th style="width: 150px;">Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="table-body">
+                    <!-- Data loaded via JS -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<div id="pagination-controls"></div>
+
+<script>
+    const ENTITY = "authors";
+    function renderDataInTable(data) {
+
+        const $tbody = $("#table-body");
+        $tbody.empty();
+
+        if (!data || data.length === 0) {
+            $tbody.append(`
+            <tr>
+                <td colspan="4" class="text-center text-muted">
+                    No records found
+                </td>
+            </tr>
+        `);
+            return;
+        }
+
+        $.each(data, function (index, row) {
+            $tbody.append(`
+            <tr>
+                <td>${row.id}</td>
+                <td>${row.authorname}</td>
+                <td class="text-center">
+                    <button 
+                       class="btn btn-warning btn-sm me-1 edit-btn"
+    data-row='${JSON.stringify(row)}'>
+                        <i class="bi bi-pencil"></i>
+                    </button>
+
+                    <button 
+                        class="btn btn-danger btn-sm"
+                        onclick="deleteItem(${row.id})">
+                        <i class="bi bi-trash"></i>
+                    </button>
+                </td>
+            </tr>
+        `);
+        });
+    }
+
+    function openAddUserForm() {
+        Swal.fire({
+            title: '<span class="fw-bold">Add New Category</span>',
+            html: `
+            <div class="card border-0 shadow-sm text-start">
+                <div class="card-body">
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Author Name</label>
+                        <input id="swal-name" class="form-control" placeholder="Enter name">
+                    </div>
+
+                </div>
+            </div>
+        `,
+            showCancelButton: true,
+            confirmButtonText: "💾 Save",
+            cancelButtonText: "Cancel",
+            buttonsStyling: true,
+            focusConfirm: false,
+            preConfirm: () => {
+                const authorname = $("#swal-name").val().trim();
+              
+
+                if (!authorname) {
+                    Swal.showValidationMessage("Name are required");
+                    return false;
+                }
+
+                return {
+                    authorname,
+                };
+            }
+        }).then((result) => {
+            if (result.isConfirmed) {
+                addNewRecord(result.value);
+            }
+        });
+    }
+
+    function editItem(row) {
+        Swal.fire({
+            title: '<span class="fw-bold">Edit Author</span>',
+            html: `
+            <div class="card border-0 shadow-sm text-start">
+                <div class="card-body">
+
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Name</label>
+                        <input id="swal-name" class="form-control" value="${row.authorname}">
+                    </div>
+
+                  
+
+                </div>
+            </div>
+        `,
+            showCancelButton: true,
+            confirmButtonText: "💾 Update",
+            cancelButtonText: "Cancel",
+            focusConfirm: false,
+            preConfirm: () => {
+                const authorname = $("#swal-name").val().trim();
+               
+
+                if (!authorname ) {
+                    Swal.showValidationMessage("Name are required");
+                    return false;
+                }
+
+                return {
+                    authorname
+                };
+            }
+        }).then((result) => {
+            if (result.isConfirmed) {
+                updateRecord(row.id, result.value);
+            }
+        });
+    }
+
+    $(document).ready(async function () {
+        await loadData();
+    });
+    $(document).on("click", "#AddNewRecord", function () {
+        openAddUserForm();
+    });
+
+    $(document).on("click", ".edit-btn", function () {
+        const row = $(this).data("row");
+        editItem(row);
+    });
+
+</script>
+
+{% endblock %}

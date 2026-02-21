@@ -1,0 +1,97 @@
+{% extends "user/base_user.html" %}
+{% block content %}
+<h4 class="mb-3">Payments</h4>
+
+<div class="card p-3 mb-3">
+    <h6>Pay Unpaid Order</h6>
+    <div class="row g-2">
+        <div class="col-md-4">
+            <select class="form-select" id="orderSelect">
+                <option value="">Select order</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <select class="form-select" id="paymentMethod">
+                <option value="UPI">UPI</option>
+                <option value="Card">Card</option>
+                <option value="Cash">Cash</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <button class="btn btn-success w-100" onclick="payNow()">Pay Now</button>
+        </div>
+    </div>
+</div>
+
+<h6>Payment History</h6>
+<div id="paymentsBox"></div>
+<div id="userPaymentsPagination"></div>
+
+<script>
+async function loadUnpaid() {
+    const res = await fetch("/api/user/payments/unpaid-orders");
+    const data = await res.json();
+    const select = document.getElementById("orderSelect");
+    select.innerHTML = '<option value="">Select order</option>';
+    data.forEach(o => {
+        select.innerHTML += `<option value="${o.orderid}">Order #${o.orderid} - ₹${o.total_amount}</option>`;
+    });
+}
+
+async function payNow() {
+    const order_id = document.getElementById("orderSelect").value;
+    const payment_method = document.getElementById("paymentMethod").value;
+    if (!order_id) return alert("Select an order");
+
+    const res = await fetch("/api/user/payments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+            order_id: parseInt(order_id),
+            payment_method,
+            transaction_id: "TXN-" + Date.now()
+        })
+    });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || "Payment failed");
+    alert("Payment successful");
+    loadUnpaid();
+    loadPayments();
+}
+
+async function loadPayments(page = 1) {
+    const res = await fetch(`/api/user/payments?page=${page}&per_page=8`);
+    const payload = await res.json();
+    const data = payload.items || [];
+    const box = document.getElementById("paymentsBox");
+    box.innerHTML = "";
+    if (!data.length) {
+        box.innerHTML = "<div class='text-muted'>No payments yet.</div>";
+        renderStandardPagination("userPaymentsPagination", payload.pagination || {}, loadPayments);
+        return;
+    }
+    data.forEach(p => {
+        box.innerHTML += `
+        <div class="card mb-2">
+            <div class="card-body d-flex justify-content-between">
+                <div>
+                    <div><strong>Order #${p.order_id}</strong></div>
+                    <div class="small text-muted">${p.payment_method} | ${p.transaction_id}</div>
+                </div>
+                <div class="text-end">
+                    <span class="badge bg-success">${p.payment_status}</span>
+                    <div class="fw-bold mt-1">₹${p.amount}</div>
+                </div>
+            </div>
+        </div>`;
+    });
+
+    renderStandardPagination("userPaymentsPagination", payload.pagination || {}, loadPayments);
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    loadUnpaid();
+    loadPayments();
+});
+</script>
+{% endblock %}

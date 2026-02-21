@@ -1,0 +1,353 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="container-fluid mt-3">
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 class="fw-bold">📚 Book Store</h4>
+    </div>
+
+    <!-- Skeleton Loader -->
+    <div id="skeletonLoader" class="row g-3">
+        {% for i in range(6) %}
+        <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+            <div class="skeleton-card"></div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Book Cards -->
+    <div id="bookGrid" class="row g-4 d-none"></div>
+    <div id="pagination-controls"></div>
+</div>
+
+<!-- Overlay -->
+<div id="cartOverlay"></div>
+
+<!-- Cart Drawer -->
+<div id="cartDrawer">
+    <h5 class="fw-bold mb-3">🛒 Cart Summary</h5>
+    <div id="cartItems"></div>
+    <hr>
+    <div class="d-flex justify-content-between fw-bold mb-3">
+        <span>Total</span>
+        <span id="cartTotal">₹0</span>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label fw-semibold">Select User</label>
+        <select id="userSelect" class="form-select">
+            <option value="">-- Select User --</option>
+        </select>
+    </div>
+
+    <button id="purchaseSelectedBtn" class="btn btn-primary w-100 d-none">
+        🛍️ Purchase Now
+    </button>
+</div>
+
+<script>
+      const ENTITY = "books";
+let cart = {};
+
+/* Render Books */
+function renderDataInTable(data) {
+    $("#skeletonLoader").addClass("d-none");
+    $("#bookGrid").removeClass("d-none").empty();
+
+    data.forEach(book => {
+        const outOfStock = book.bookquantity === 0;
+
+        $("#bookGrid").append(`
+        <div class="col-12 col-sm-6 col-md-4 col-lg-3">
+            <div class="book-card"
+                 data-id="${book.bookid}"
+                 data-title="${book.booktitle}"
+                 data-price="${book.bookprice}"
+                 data-available="${book.bookquantity}">
+
+                <!-- IMAGE -->
+                <div class="book-img-wrapper">
+                    <img src="/static/${book.bookimage || 'no-image.png'}"
+                         class="book-img">
+                </div>
+
+                <!-- BODY -->
+                <div class="book-body">
+                    <h6 class="fw-bold">${book.booktitle}</h6>
+
+                    <div class="info-box">
+                        <strong>Authors:</strong><br>
+                        ${book.authors.map(a => a.authorname).join(", ")}
+                    </div>
+
+                    <div class="info-box">
+                        <strong>Categories:</strong><br>
+                        ${book.categories.map(c => c.categoryname).join(", ")}
+                    </div>
+
+                    <div class="info-box">
+                        <strong>Available:</strong> ${book.bookquantity}
+                    </div>
+                </div>
+
+                <!-- FOOTER -->
+                <div class="book-footer">
+                    ${
+                        outOfStock
+                        ? `<div class="text-danger fw-semibold text-center">
+                            Out of Stock
+                           </div>`
+                        : `
+                        <div class="footer-top">
+                            <span class="price">₹${book.bookprice}</span>
+                            <input type="number"
+                                   class="form-control form-control-sm qty-input"
+                                   min="1"
+                                   max="${book.bookquantity}"
+                                   value="1">
+                        </div>
+
+                        <button class="add-to-cart-btn w-100 mt-2">
+                            <i class="bi bi-cart-plus"></i> Add to Cart
+                        </button>
+                        `
+                    }
+                </div>
+
+            </div>
+        </div>
+        `);
+    });
+}
+
+/* Add to Cart */
+$(document).on("click", ".add-to-cart-btn", function () {
+    const card = $(this).closest(".book-card");
+    const id = card.data("id");
+    const title = card.data("title");
+    const price = parseFloat(card.data("price"));
+    const available = parseInt(card.data("available"));
+    let qty = parseInt(card.find(".qty-input").val()) || 1;
+
+    if (qty > available) {
+        qty = available;
+        card.find(".qty-input").val(available);
+    }
+
+    cart[id] = { title, price, qty };
+
+    $("#cartDrawer").addClass("open");
+    $("body").addClass("cart-open");
+    $("#purchaseSelectedBtn").removeClass("d-none");
+
+    updateCart();
+});
+
+/* Qty Sync */
+$(document).on("input", ".qty-input", function () {
+    const card = $(this).closest(".book-card");
+    const id = card.data("id");
+    const available = parseInt(card.data("available"));
+    let qty = parseInt($(this).val()) || 1;
+
+    if (qty > available) {
+        qty = available;
+        $(this).val(available);
+    }
+
+    if (cart[id]) {
+        cart[id].qty = qty;
+        updateCart();
+    }
+});
+
+/* Cart Update */
+function updateCart() {
+    $("#cartItems").empty();
+    let total = 0;
+
+    Object.values(cart).forEach(item => {
+        const subtotal = item.qty * item.price;
+        total += subtotal;
+
+        $("#cartItems").append(`
+            <div class="d-flex justify-content-between mb-2">
+                <span>${item.qty} × ${item.title}</span>
+                <span>₹${subtotal}</span>
+            </div>
+        `);
+    });
+
+    $("#cartTotal").text("₹" + total);
+}
+
+/* Purchase */
+$("#purchaseSelectedBtn").on("click", function () {
+    const userId = $("#userSelect").val();
+    if (!userId) return alert("Please select a user");
+
+    const items = Object.entries(cart).map(([id, i]) => ({
+        book_id: id,
+        quantity: i.qty,
+        price: i.price
+    }));
+
+    createOrder({ user_id: userId, items });
+});
+
+/* Reset */
+function createOrder(payload) {
+    $.ajax({
+        url: "/api/orders",
+        type: "POST",
+        contentType: "application/json",
+        data: JSON.stringify(payload),
+        success: () => {
+            alert("✅ Order placed!");
+            cart = {};
+            $("#cartItems").empty();
+            $("#cartTotal").text("₹0");
+            $("#cartDrawer").removeClass("open");
+            $("body").removeClass("cart-open");
+            $("#purchaseSelectedBtn").addClass("d-none");
+            $(".qty-input").val(1);
+            $("#userSelect").val("");
+        }
+    });
+}
+
+/* Overlay close */
+$("#cartOverlay").on("click", function () {
+    $("#cartDrawer").removeClass("open");
+    $("body").removeClass("cart-open");
+});
+
+/* Load */
+$(document).ready(async () => {
+    getBooksData();
+    const users = await getAllUsers("users");
+    users.forEach(u =>
+        $("#userSelect").append(`<option value="${u.id}">${u.name}</option>`)
+    );
+});
+</script>
+
+<style>
+/* ===== CARD ===== */
+.book-card {
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 8px 20px rgba(0,0,0,.08);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+/* ===== IMAGE ===== */
+.book-img-wrapper {
+    height: 150px;
+    background: #f8f9fa;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.book-img {
+    max-height: 100%;
+    max-width: 100%;
+    object-fit: contain;
+}
+
+/* ===== BODY ===== */
+.book-body {
+    padding: 10px;
+    flex: 1;
+}
+.info-box {
+    background: #f1f3f5;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 13px;
+    margin-bottom: 5px;
+}
+
+/* ===== FOOTER ===== */
+.book-footer {
+    padding: 10px;
+    background: #f8f9fa;
+    border-top: 1px solid #dee2e6;
+}
+.footer-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.price {
+    font-size: 18px;
+    font-weight: 700;
+    color: #198754;
+}
+.qty-input {
+    width: 70px;
+}
+
+/* ===== ADD TO CART ===== */
+.add-to-cart-btn {
+    background: linear-gradient(135deg, #0d6efd, #0b5ed7);
+    color: #fff;
+    font-weight: 600;
+    border-radius: 10px;
+    border: none;
+    padding: 8px;
+}
+.add-to-cart-btn i {
+    margin-right: 6px;
+}
+
+/* ===== CART ===== */
+#cartDrawer {
+    position: fixed;
+    right: -320px;
+    top: 0;
+    width: 320px;
+    height: 100vh;
+    background: #fff;
+    box-shadow: -4px 0 20px rgba(0,0,0,.15);
+    padding: 15px;
+    transition: .3s;
+    z-index: 1050;
+    display: flex;
+    flex-direction: column;
+}
+#cartDrawer.open { right: 0; }
+#cartItems { flex: 1; overflow-y: auto; }
+
+/* ===== OVERLAY ===== */
+.cart-open { padding-right: 320px; overflow: hidden; }
+#cartOverlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.35);
+    opacity: 0;
+    pointer-events: none;
+}
+.cart-open #cartOverlay {
+    opacity: 1;
+    pointer-events: all;
+}
+
+/* ===== SKELETON ===== */
+.skeleton-card {
+    height: 300px;
+    border-radius: 14px;
+    background: linear-gradient(90deg,#eee,#f5f5f5,#eee);
+    animation: shimmer 1.4s infinite;
+}
+@keyframes shimmer {
+    0% {background-position:-400px}
+    100% {background-position:400px}
+}
+</style>
+
+{% endblock %}

@@ -1,0 +1,84 @@
+{% extends "user/base_user.html" %}
+{% block content %}
+<h4 class="mb-3">Purchase</h4>
+<div class="row g-3" id="bookGrid"></div>
+<div id="userBooksPagination" class="mt-2"></div>
+
+<hr>
+<h5>Cart</h5>
+<div id="cartItems" class="mb-2"></div>
+<div class="fw-bold mb-3">Total: <span id="cartTotal">₹0</span></div>
+<button id="placeOrderBtn" class="btn btn-primary">Place Order</button>
+
+<script>
+let cart = {};
+
+function renderBooks(books) {
+    const grid = document.getElementById("bookGrid");
+    grid.innerHTML = "";
+    books.forEach(book => {
+        grid.innerHTML += `
+        <div class="col-md-4">
+            <div class="card h-100">
+                <img src="/static/${book.bookimage || ''}" class="card-img-top" style="height:180px; object-fit:cover;">
+                <div class="card-body">
+                    <h6>${book.booktitle}</h6>
+                    <div>Price: ₹${book.bookprice}</div>
+                    <div>Stock: ${book.bookquantity}</div>
+                    <input type="number" min="1" max="${book.bookquantity}" value="1" id="qty-${book.bookid}" class="form-control mt-2">
+                    <button class="btn btn-sm btn-success mt-2" onclick="addToCart(${book.bookid}, '${book.booktitle.replace(/'/g, "\\'")}', ${book.bookprice}, ${book.bookquantity})">Add</button>
+                </div>
+            </div>
+        </div>`;
+    });
+}
+
+function addToCart(id, title, price, stock) {
+    const qty = parseInt(document.getElementById(`qty-${id}`).value || "1");
+    if (qty < 1 || qty > stock) return alert("Invalid quantity");
+    cart[id] = { title, price, qty };
+    renderCart();
+}
+
+function renderCart() {
+    const box = document.getElementById("cartItems");
+    box.innerHTML = "";
+    let total = 0;
+    Object.entries(cart).forEach(([id, item]) => {
+        const sub = item.qty * item.price;
+        total += sub;
+        box.innerHTML += `<div>${item.title} x ${item.qty} = ₹${sub}</div>`;
+    });
+    document.getElementById("cartTotal").innerText = "₹" + total;
+}
+
+async function placeOrder() {
+    const items = Object.entries(cart).map(([book_id, c]) => ({ book_id: parseInt(book_id), quantity: c.qty }));
+    if (!items.length) return alert("Cart is empty");
+
+    const res = await fetch("/api/user/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items })
+    });
+    const data = await res.json();
+    if (!res.ok) return alert(data.error || "Failed");
+
+    alert("Order placed successfully");
+    cart = {};
+    renderCart();
+    loadBooks();
+}
+
+async function loadBooks(page = 1) {
+    const res = await fetch(`/api/user/books?page=${page}&per_page=9`);
+    const payload = await res.json();
+    const books = payload.items || [];
+    renderBooks(books);
+    renderStandardPagination("userBooksPagination", payload.pagination || {}, loadBooks);
+}
+
+document.getElementById("placeOrderBtn").addEventListener("click", placeOrder);
+document.addEventListener("DOMContentLoaded", loadBooks);
+</script>
+{% endblock %}

@@ -1,0 +1,29 @@
+{% extends "user/base_user.html" %}
+{% block content %}
+<h4 class="mb-3">Profile</h4>
+<form method="post" class="row g-3">
+    <div class="col-md-6">
+        <label class="form-label">Name</label>
+        <input type="text" name="name" class="form-control" value="{{ current_user.name }}" required>
+    </div>
+    <div class="col-md-6">
+        <label class="form-label">Email</label>
+        <input type="email" class="form-control" value="{{ current_user.email }}" disabled>
+    </div>
+    <div class="col-md-6">
+        <label class="form-label">Mobile</label>
+        <input type="text" name="mobile" class="form-control" value="{{ current_user.mobile or '' }}">
+    </div>
+    <div class="col-md-6">
+        <label class="form-label">Address</label>
+        <input type="text" name="address" class="form-control" value="{{ current_user.address or '' }}">
+    </div>
+    <div class="col-md-6">
+        <label class="form-label">New Password (optional)</label>
+        <input type="password" name="password" class="form-control">
+    </div>
+    <div class="col-12">
+        <button type="submit" class="btn btn-primary">Update Profile</button>
+    </div>
+</form>
+{% endblock %}

@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block content %}
+
+<div class="container mt-4">
+
+    <h3 class="fw-bold text-primary mb-4">💳 Make Payment</h3>
+
+    <!-- PAYMENT FORM -->
+    <div class="card shadow-lg p-4 mb-5">
+        <div class="row g-3">
+
+            <!-- Order Dropdown -->
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Select Order</label>
+                <select id="orderSelect" class="form-select">
+                    <option value="">-- Select Order --</option>
+                </select>
+            </div>
+
+            <!-- Amount -->
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Amount</label>
+                <input id="amount" class="form-control" disabled>
+            </div>
+
+            <!-- Payment Method -->
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Payment Method</label>
+                <select id="paymentMethod" class="form-select">
+                    <option>UPI</option>
+                    <option>Card</option>
+                    <option>Cash</option>
+                    <option>Dummy</option>
+                </select>
+            </div>
+
+            <!-- Transaction ID -->
+            <div class="col-md-6">
+                <label class="form-label fw-bold">Transaction ID</label>
+                <input id="txnId" class="form-control"
+                       placeholder="AUTO-GENERATED">
+            </div>
+
+        </div>
+
+        <button class="btn btn-success mt-4 w-100"
+                onclick="makePayment()">
+            ✅ Proceed to Pay
+        </button>
+    </div>
+
+    <!-- PAYMENT HISTORY -->
+    <h4 class="fw-bold text-secondary mb-3">📜 Payment History</h4>
+    <div id="paymentHistory"></div>
+    <div id="paymentPagination"></div>
+
+</div>
+
+<script>
+let ordersMap = {}
+
+async function loadOrders() {
+    const res = await fetch("/api/payment/unpaid-orders")
+    const orders = await res.json()
+
+    const select = document.getElementById("orderSelect")
+    orders.forEach(o => {
+        ordersMap[o.id] = o
+        select.innerHTML += `
+            <option value="${o.id}">
+                Order #${o.orderid} – ₹${o.total_amount}
+            </option>`
+    })
+}
+
+document.getElementById("orderSelect").addEventListener("change", e => {
+    const order = ordersMap[e.target.value]
+    document.getElementById("amount").value =
+        order ? "₹" + order.total_amount : ""
+})
+
+async function makePayment() {
+    const orderId = document.getElementById("orderSelect").value
+    if (!orderId) return alert("Select order")
+
+    const payload = {
+        order_id: orderId,
+        payment_method: document.getElementById("paymentMethod").value,
+        transaction_id: "TXN-" + Date.now()
+    }
+
+    const res = await fetch("/api/payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    })
+
+    if (!res.ok) {
+        const err = await res.json()
+        return alert(err.error || "Payment failed")
+    }
+
+    alert("Payment Successful 🎉")
+    location.reload()
+}
+
+async function loadPayments(page = 1) {
+    const res = await fetch(`/api/payment?page=${page}&per_page=10`)
+    const payload = await res.json()
+    const payments = payload.items || []
+
+    const container = document.getElementById("paymentHistory")
+    container.innerHTML = ""
+
+    payments.forEach(p => {
+        container.innerHTML += `
+        <div class="card mb-3 shadow-sm">
+            <div class="card-body d-flex justify-content-between">
+                <div>
+                    <strong>Order #${p.order_id}</strong><br>
+                    Method: ${p.payment_method}<br>
+                    TXN: ${p.transaction_id}
+                </div>
+                <div class="text-end">
+                    <span class="badge bg-success">${p.payment_status}</span>
+                    <h5 class="mt-2">₹${p.amount}</h5>
+                </div>
+            </div>
+        </div>`
+    })
+
+    renderStandardPagination("paymentPagination", payload.pagination || {}, loadPayments)
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    loadOrders()
+    loadPayments()
+})
+</script>
+
+
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "user/base_user.html" %}
+{% block content %}
+<h4 class="mb-3">Dashboard</h4>
+<div class="row g-3">
+    <div class="col-md-4">
+        <div class="card"><div class="card-body">
+            <h6>Total Orders</h6>
+            <h3 id="totalOrders">0</h3>
+        </div></div>
+    </div>
+    <div class="col-md-4">
+        <div class="card"><div class="card-body">
+            <h6>Pending Payments</h6>
+            <h3 id="pendingPayments">0</h3>
+        </div></div>
+    </div>
+    <div class="col-md-4">
+        <div class="card"><div class="card-body">
+            <h6>Total Paid Amount</h6>
+            <h3 id="totalPaid">0</h3>
+        </div></div>
+    </div>
+</div>
+
+<script>
+async function loadDashboard() {
+    const [ordersRes, unpaidRes, paymentsRes] = await Promise.all([
+        fetch("/api/user/orders?page=1&per_page=1"),
+        fetch("/api/user/payments/unpaid-orders"),
+        fetch("/api/user/payments?page=1&per_page=100")
+    ]);
+
+    const ordersPayload = await ordersRes.json();
+    const unpaid = await unpaidRes.json();
+    const paymentsPayload = await paymentsRes.json();
+    const payments = paymentsPayload.items || [];
+
+    const totalPaid = payments.reduce((sum, p) => sum + (p.amount || 0), 0);
+
+    document.getElementById("totalOrders").innerText = ordersPayload.pagination?.total || 0;
+    document.getElementById("pendingPayments").innerText = unpaid.length;
+    document.getElementById("totalPaid").innerText = "₹" + totalPaid;
+}
+document.addEventListener("DOMContentLoaded", loadDashboard);
+</script>
+{% endblock %}
